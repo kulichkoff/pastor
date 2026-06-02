@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package hashsvc.v1;
+
+option go_package = "github.com/kulichkoff/pastor/gen/hashsvc/v1;hashsvc";
+
+// HashService generates short slugs and serves them to the API service
+service HashService {
+  // AcquireHash pops one pre-generated hash from the pool.
+  rpc AcquireHash(AcquireHashRequest) returns (AcquireHashResponse);
+}
+
+// AcquireHash
+message AcquireHashRequest {
+  // Reserved for future use — e.g. hash length variant, namespace.
+}
+
+message AcquireHashResponse {
+  string hash = 1;
+}
