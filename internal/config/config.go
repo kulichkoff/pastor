@@ -16,8 +16,9 @@ type S3Config struct {
 }
 
 var (
-	databaseDSN string
-	s3Config    S3Config
+	databaseDSN     string
+	hashServiceAddr string
+	s3Config        S3Config
 )
 
 // MustLoad loads configuration or panics
@@ -34,6 +35,8 @@ func MustLoad() {
 		postgresHost,
 		postgresDBName,
 	)
+
+	hashServiceAddr = mustGetEnv("HASH_SERVICE_ADDR")
 
 	s3Config.Endpoint = mustGetEnv("S3_ENDPOINT")
 	s3Config.Bucket = getEnvOr("S3_BUCKET", "pastor-blocks")
@@ -96,4 +99,8 @@ func DatabaseDSN() string {
 
 func S3Conf() S3Config {
 	return s3Config
+}
+
+func HashServiceAddr() string {
+	return hashServiceAddr
 }
