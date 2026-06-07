@@ -16,9 +16,11 @@ type S3Config struct {
 }
 
 var (
-	databaseDSN     string
-	hashServiceAddr string
-	s3Config        S3Config
+	databaseDSN       string
+	hashServiceAddr   string
+	valkeyMetaAddr    string
+	valkeyContentAddr string
+	s3Config          S3Config
 )
 
 // MustLoad loads configuration or panics
@@ -37,6 +39,8 @@ func MustLoad() {
 	)
 
 	hashServiceAddr = mustGetEnv("HASH_SERVICE_ADDR")
+	valkeyMetaAddr = mustGetEnv("VALKEY_META_ADDR")
+	valkeyContentAddr = mustGetEnv("VALKEY_CONTENT_ADDR")
 
 	s3Config.Endpoint = mustGetEnv("S3_ENDPOINT")
 	s3Config.Bucket = getEnvOr("S3_BUCKET", "pastor-blocks")
@@ -103,4 +107,12 @@ func S3Conf() S3Config {
 
 func HashServiceAddr() string {
 	return hashServiceAddr
+}
+
+func PasteMetaCacheAddr() string {
+	return valkeyMetaAddr
+}
+
+func PasteContentCacheAddr() string {
+	return valkeyContentAddr
 }

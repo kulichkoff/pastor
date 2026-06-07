@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kulichkoff/pastor/internal/api"
@@ -13,6 +14,7 @@ import (
 	"github.com/kulichkoff/pastor/internal/storage"
 	"github.com/kulichkoff/pastor/internal/storage/minio"
 	"github.com/kulichkoff/pastor/internal/storage/postgres/sqlc"
+	"github.com/valkey-io/valkey-go"
 )
 
 func main() {
@@ -37,9 +39,31 @@ func main() {
 	defer pool.Close()
 	queries := sqlc.New(pool)
 
+	// Caches
+	pasteMetaCache, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress: []string{config.PasteMetaCacheAddr()},
+	})
+	if err != nil {
+		slog.Error("Failed to initialize Valkey meta cache", "err", err)
+		return
+	}
+	defer pasteMetaCache.Close()
+	pasteContentCache, err := valkey.NewClient(valkey.ClientOption{
+		InitAddress: []string{config.PasteMetaCacheAddr()},
+	})
+	if err != nil {
+		slog.Error("Failed to initialize Valkey content cache", "err", err)
+		return
+	}
+	defer pasteContentCache.Close()
+
 	// Repositories
-	pastesRepository := storage.NewPasteValkeyPostgresRepository(queries)
-	pastesStore, err := minio.NewS3ContentStore()
+	pastesRepository := storage.NewPasteValkeyPostgresRepository(
+		queries,
+		pasteMetaCache,
+		time.Hour, // Metadata is tiny, reads are frequent, immutable after write. 1h bounds the stale-after-delete window acceptably
+	)
+	pastesStore, err := minio.NewS3ContentStore(pasteContentCache, time.Minute*15)
 	if err != nil {
 		slog.Error("Failed to initialize pastes store", "err", err)
 		return

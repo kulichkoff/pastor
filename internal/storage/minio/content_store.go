@@ -1,9 +1,12 @@
 package minio
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -11,14 +14,21 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/kulichkoff/pastor/internal/config"
 	"github.com/kulichkoff/pastor/internal/storage"
+	"github.com/valkey-io/valkey-go"
 )
 
 type s3ContentStore struct {
 	client *s3.Client
 	bucket string
+	cache  valkey.Client
+	ttl    time.Duration
+
+	maxCacheable int64
 }
 
-func NewS3ContentStore() (storage.ContentStore, error) {
+func contentCacheKey(key string) string { return "paste:content:" + key }
+
+func NewS3ContentStore(cache valkey.Client, ttl time.Duration) (storage.ContentStore, error) {
 	ctx := context.Background()
 	s3Config := config.S3Conf()
 	cfg, err := awsconfig.LoadDefaultConfig(
@@ -39,7 +49,13 @@ func NewS3ContentStore() (storage.ContentStore, error) {
 		return nil, err
 	}
 
-	return &s3ContentStore{client: s3Client, bucket: s3Config.Bucket}, nil
+	return &s3ContentStore{
+		client:       s3Client,
+		bucket:       s3Config.Bucket,
+		cache:        cache,
+		ttl:          ttl,
+		maxCacheable: 24 * (1 << 20), // 24 MiB
+	}, nil
 }
 
 func createBucketIfNotExist(ctx context.Context, client *s3.Client, bucket string) error {
@@ -70,6 +86,13 @@ func (s *s3ContentStore) Put(ctx context.Context, key string, r io.Reader) error
 }
 
 func (s *s3ContentStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	val, err := s.cache.Do(ctx,
+		s.cache.B().Get().Key(contentCacheKey(key)).Build(),
+	).ToString()
+	if err == nil {
+		return io.NopCloser(strings.NewReader(val)), nil
+	}
+
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
 		Key:    &key,
 		Bucket: &s.bucket,
@@ -77,10 +100,30 @@ func (s *s3ContentStore) Get(ctx context.Context, key string) (io.ReadCloser, er
 	if err != nil {
 		return nil, err
 	}
-	return out.Body, nil
+
+	// Buffer only if small enough to cache
+	if out.ContentLength != nil && *out.ContentLength > s.maxCacheable {
+		return out.Body, nil // Streaming out directly, skipping cache
+	}
+
+	data, err := io.ReadAll(out.Body)
+	out.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+
+	// Populate cache, fire-and-forget
+	go s.cache.Do(context.WithoutCancel(ctx),
+		s.cache.B().Set().Key(contentCacheKey(key)).Value(string(data)).Ex(s.ttl).Build(),
+	)
+
+	return io.NopCloser(bytes.NewReader(data)), nil
 }
 
 func (s *s3ContentStore) Delete(ctx context.Context, key string) error {
+	if err := s.cache.Do(ctx, s.cache.B().Delex().Key(contentCacheKey(key)).Build()).Error(); err != nil {
+		return err
+	}
 	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 		Key:    &key,
 		Bucket: &s.bucket,
