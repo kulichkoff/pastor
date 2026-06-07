@@ -47,10 +47,56 @@ services:
       - minio_user
       - minio_pswd
 
+  hash_service:
+    build:
+      context: ../.
+      dockerfile: deployments/Dockerfile
+      args:
+        SERVICE: hash_service
+        PORT: 50051
+    restart: unless-stopped
+    networks:
+      - hash
+
+  api:
+    build:
+      context: ../.
+      dockerfile: deployments/Dockerfile
+      args:
+        SERVICE: api
+        PORT: 3010
+    restart: unless-stopped
+    depends_on:
+      - hash_service
+      - minio
+      - db
+    environment:
+      DB_USER_FILE: /run/secrets/db_user
+      DB_PASSWORD_FILE: /run/secrets/db_pswd
+      DB_HOST: db
+      DB_NAME: pastor
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY_FILE: /run/secrets/s3_access_key
+      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+      HASH_SERVICE_ADDR: hash_service:50051
+    secrets:
+      - db_pswd
+      - db_user
+      - s3_access_key
+      - s3_secret_key
+    networks:
+      - db
+      - s3
+      - hash
+    ports:
+      - "3010:3010"
+
 networks:
   db:
     driver: bridge
   s3:
+    driver: bridge
+  hash:
     driver: bridge
 
 volumes:
@@ -62,6 +108,10 @@ secrets:
     environment: "DB_PASSWORD"
   db_user:
     environment: "DB_USER"
+  s3_access_key:
+    environment: "S3_ACCESS_KEY"
+  s3_secret_key:
+    environment: "S3_SECRET_KEY"
   minio_user:
     environment: "MINIO_ROOT_USER"
   minio_pswd:

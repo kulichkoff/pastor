@@ -1,0 +1,10 @@
+**/.git
+**/.gitignore
+**/README.md
+**/sqlc.yaml
+**/docker-compose.yml
+**/Dockerfile
+**/.env*
+proto/
+deployments/
+tmp/
