@@ -17,6 +17,11 @@ func NewRouter(ph *handler.PasteHandler, mw ...func(http.Handler) http.Handler) 
 	r.Use(middleware.StripSlashes)
 	r.Use(mw...)
 
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		w.Write([]byte("ok\n"))
+	})
+
 	r.Route("/v1/paste", func(r chi.Router) {
 		r.Post("/", ph.Create)
 		r.Get("/{slug}", ph.GetBySlug)
