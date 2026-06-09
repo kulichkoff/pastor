@@ -11,6 +11,8 @@ import (
 	pb "github.com/kulichkoff/pastor/gen/hashsvc/v1"
 	"github.com/kulichkoff/pastor/internal/hashsvc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func main() {
@@ -31,6 +33,11 @@ func main() {
 	grpcServer := grpc.NewServer()
 	serverImpl := hashsvc.NewHashServer(slugPool)
 	pb.RegisterHashServiceServer(grpcServer, serverImpl)
+
+	slog.Info("Initializing gRPC health")
+	healthSrv := health.NewServer()
+	grpc_health_v1.RegisterHealthServer(grpcServer, healthSrv)
+	healthSrv.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
 
 	go func() {
 		sigChan := make(chan os.Signal, 1)
