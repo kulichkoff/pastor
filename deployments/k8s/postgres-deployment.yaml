@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: pastor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18.1-alpine3.23
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: pastor
+            - name: POSTGRES_USER_FILE
+              value: /app/secrets/db-user
+            - name: POSTGRES_PASSWORD_FILE
+              value: /app/secrets/db-password
+            - name: PGDATA
+              value: /data/postgres
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /data/postgres
+            - name: secrets
+              mountPath: /app/secrets
+              readOnly: true
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-d", "pastor"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-d", "pastor"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: postgres-pvc
+        - name: secrets
+          secret:
+            secretName: pastor-secrets
+            items:
+              - key: db-user
+                path: db-user
+              - key: db-password
+                path: db-password

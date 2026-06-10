@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey-content
+  namespace: pastor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: valkey-content
+  template:
+    metadata:
+      labels:
+        app: valkey-content
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.1-alpine
+          command:
+            - valkey-server
+            - --maxmemory 256mb
+            - --maxmemory-policy allkeys-lru
+            - --save ""
+            - --appendonly no
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: valkey-content-data
+              mountPath: /data
+      volumes:
+        - name: valkey-content-data
+          persistentVolumeClaim:
+            claimName: valkey-content-pvc

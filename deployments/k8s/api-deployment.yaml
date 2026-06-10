@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: pastor
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: api
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          image: pastor-api:local
+          imagePullPolicy: Never # for local images
+          ports:
+            - containerPort: 3010
+          env:
+            - name: DB_HOST
+              value: db
+            - name: DB_NAME
+              value: pastor
+            - name: S3_ENDPOINT
+              value: http://minio:9000
+            - name: HASH_SERVICE_ADDR
+              value: hash-service:50051
+            - name: VALKEY_META_ADDR
+              value: valkey-meta:6379
+            - name: VALKEY_CONTENT_ADDR
+              value: valkey-content:6379
+            - name: DB_USER_FILE
+              value: /app/secrets/db-user
+            - name: DB_PASSWORD_FILE
+              value: /app/secrets/db-password
+            - name: S3_ACCESS_KEY_FILE
+              value: /app/secrets/minio-root-user
+            - name: S3_SECRET_KEY_FILE
+              value: /app/secrets/minio-root-password
+          volumeMounts:
+            - name: secrets
+              mountPath: /app/secrets
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3010
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3010
+            initialDelaySeconds: 15
+            periodSeconds: 20
+      volumes:
+        - name: secrets
+          secret:
+            secretName: pastor-secrets
+            items:
+              - key: db-user
+                path: db-user
+              - key: db-password
+                path: db-password
+              - key: minio-root-user
+                path: minio-root-user
+              - key: minio-root-password
+                path: minio-root-password
